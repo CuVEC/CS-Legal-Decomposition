@@ -233,7 +233,8 @@ was tuned on the test split. Retrieval ran on CPU on a laptop.
 We implemented data loading and the group split, the query builder, RRF, RM3,
 the evaluator and the statistics; external tools are BM25S, PyStemmer,
 Hugging Face \texttt{datasets}, NumPy and the OpenAI API. Code, prompts,
-generations, review sheets and README: \TBD{public GitHub URL}.
+generations, review sheets and README:
+\url{https://github.com/CuVEC/CS-Legal-Decomposition}.
 
 \subsection{Baselines}
 \textbf{R0 BM25} on the raw question is the lexical reference used
@@ -379,7 +380,7 @@ the generic rewrites missed the condition the gold statute turns on, and
 in \res{AUD-l-missedorwrongelement} of the 25 losses the legal units missed
 or misnamed it. In \res{AUD-l-fusionpushedgolddown} losses one unit
 ranked the gold statute highly but fusion pushed it out of the top ten,
-the mechanism behind RQ2. \res{AUD-cat-labelissue} cases were label issues
+consistent with the RQ2 mechanism. \res{AUD-cat-labelissue} cases were label issues
 (the gold set looked incomplete or wrong).
 
 \paragraph{Limitations.} Results hold for BM25 only; whether structure helps a
@@ -445,8 +446,8 @@ statutory provisions or procedural requirements that would answer it (for
 example, the court's statutory jurisdiction over evictions, or the name the
 eviction statute gives the order), not general angles such as `terminology'
 or `jurisdiction'. Do not invent facts or statute numbers; write `uncertain'
-if unsure.'' (v1 had only the first and last sentences, without
-``statutory/procedural requirement''.) \textbf{Generic
+if unsure.'' (v1 lacked the third and fourth sentences and the words
+``or statutory/procedural requirement''.) \textbf{Generic
 rewrites ($W$):} ``Write exactly 3 alternative search queries for finding the
 relevant law. Use legal vocabulary where helpful, but do not organize them by
 conditions or exceptions. Do not invent facts or statute numbers.'' The last

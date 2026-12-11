@@ -3,3 +3,4 @@ mock_out/
 __pycache__/
 .env
 *.env
+.DS_Store
