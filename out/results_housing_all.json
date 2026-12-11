@@ -1,0 +1,25 @@
+{
+  "dataset": "housing",
+  "stage": "all",
+  "n_questions": 6853,
+  "n_full": 0,
+  "model": "gpt-4o",
+  "prompt_version": "v1",
+  "means": {
+    "R0": {},
+    "RM3": {}
+  },
+  "R0_all_questions": {
+    "frac10": 27.823986250952544,
+    "any10": 40.6099518459069,
+    "all10": 18.16722603239457,
+    "ndcg10": 19.98024671047423,
+    "r100": 51.84311007344715
+  },
+  "generation": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "json_fallbacks": 0,
+    "model_ids": []
+  }
+}

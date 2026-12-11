@@ -1,0 +1,52 @@
+{
+  "housing_test": {
+    "n": 5473,
+    "added_tokens_mean": {
+      "R1": 197.1,
+      "R2": 87.0,
+      "R3": 29.0,
+      "R4": 5.9,
+      "R5": 17.8
+    },
+    "citations_per_query_mean": {
+      "R1": 0.12,
+      "R2": 1.7,
+      "R3": 0.57,
+      "R4": 0,
+      "R5": 0
+    },
+    "within_set_token_jaccard_median": {
+      "legal": 0.25,
+      "generic": 0.405
+    },
+    "fused_vs_concat_top100_jaccard_median": {
+      "R3_R2": 0.653,
+      "R4_R5": 0.695
+    }
+  },
+  "barexam": {
+    "n": 1195,
+    "added_tokens_mean": {
+      "R1": 202.6,
+      "R2": 84.6,
+      "R3": 28.2,
+      "R4": 5.7,
+      "R5": 17.1
+    },
+    "citations_per_query_mean": {
+      "R1": 0.2,
+      "R2": 0.18,
+      "R3": 0.06,
+      "R4": 0.0,
+      "R5": 0.0
+    },
+    "within_set_token_jaccard_median": {
+      "legal": 0.142,
+      "generic": 0.134
+    },
+    "fused_vs_concat_top100_jaccard_median": {
+      "R3_R2": 0.504,
+      "R4_R5": 0.613
+    }
+  }
+}

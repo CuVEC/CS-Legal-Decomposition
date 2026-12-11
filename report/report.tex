@@ -1,0 +1,455 @@
+%% CS 646 Final Project Report -- Cuvee Zhou (individual project)
+%% Compile on Overleaf (acmart available). Every number comes from \res{...},
+%% filled by `python make_tables.py`; a missing value prints a red ??.
+%% Red [TBD: ...] marks text that can only be written once the results are in.
+\documentclass[sigconf,nonacm]{acmart}
+\usepackage{booktabs}
+\settopmatter{printacmref=false,printfolios=true}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\setlength{\emergencystretch}{2em}
+
+\makeatletter
+\newcommand{\setres}[2]{\@namedef{res@#1}{#2}}
+\newcommand{\res}[1]{\@ifundefined{res@#1}{\textcolor{red}{??}}{\@nameuse{res@#1}}}
+\makeatother
+\newcommand{\TBD}[1]{\textcolor{red}{[TBD: #1]}}
+\InputIfFileExists{results_macros.tex}{}{}
+
+\begin{document}
+
+\title{Does Element-Guided Query Decomposition Help Legal Retrieval? A Controlled Study}
+\subtitle{COMPSCI 646 Final Project Report \textendash{} Topic 1: Reasoning-Aware Retrieval}
+
+\author{Cuvee Zhou}
+\affiliation{%
+  \institution{University of Massachusetts Amherst}
+  \city{Amherst}
+  \state{MA}
+  \country{USA}}
+\renewcommand{\shortauthors}{Zhou}
+
+\begin{abstract}
+LLM query reformulation improves legal retrieval, but published comparisons
+change the style of the reformulation, the number of retrieval calls and the
+way ranked lists are combined at the same time, so the contribution of legal
+structure itself is unknown. We test the hypothesis that explicit legal
+elements (conditions and exceptions paired with the facts of a question) help
+beyond generic multi-query reformulation. Our original contribution is a
+controlled design in which legal and generic reformulations are produced by
+the same generator under one token budget, issue the same number of retrieval
+calls and are fused the same way, with no-fusion controls that separate the
+effect of structure from the effect of fusion, and a manipulation check that
+verifies the two kinds of reformulation actually differ. We run the design
+with BM25 on Housing Statute QA (confirmatory, state-restricted statute pools)
+and replicate it on the public subset of Bar Exam QA, after first reproducing
+the published BM25 baselines. On Housing, legal units beat generic rewrites
+under matched calls and fusion, by about twice what extra queries plus fusion
+buy on their own; the gain survives a length control but rides partly on
+statute-citation vocabulary. Fusing separately retrieved units hurts legal
+units more than generic ones at the top ten while giving the best Recall@100,
+and on Bar Exam case law free-form reasoning, not structure, is best.
+\end{abstract}
+
+\keywords{legal retrieval, query reformulation, query decomposition, reciprocal rank fusion}
+
+\maketitle
+
+\section{Introduction}
+Legal relevance is element-based: a statute is relevant when the facts of a
+question satisfy the conditions and exceptions of its rule, not when the two
+share wording. Query--passage overlap is therefore low, and LLM reformulation
+is an attractive remedy: a model can restate a question in the vocabulary of
+the law, or decompose it into the elements a relevant passage must address.
+Prior work shows that such reformulation helps~\cite{zheng2025}, but an
+observed gain has three possible sources: better legal abstraction, more
+queries, and the fusion of several ranked lists. Because studies change these
+together, it remains open whether \emph{legal structure} adds anything once
+the number of queries and the fusion step are held fixed.
+
+We ask two questions. \textbf{RQ1 (Structure):} with matched generation
+budget, retrieval calls and fusion, do legal-element reformulations beat
+generic ones? \textbf{RQ2 (Retrieval mode):} does retrieving each unit
+separately and fusing help legal units more than generic rewrites? We answer
+them with six query conditions (Table~\ref{tab:conditions}) whose pairwise
+contrasts isolate one factor each, a manipulation check fixed before any test
+data was generated, and group-level paired permutation tests with Holm
+correction. Our contributions are (1) the controlled design and its
+open-source implementation, (2) a reproduction of the published BM25 baselines
+of Zheng et al.~\cite{zheng2025} that validates the measurement pipeline, and
+(3) evidence that, for statute retrieval with BM25, legal structure helps
+beyond matched generic multi-query reformulation, but is best used as one
+concatenated query rather than fused sub-queries, and does not transfer to
+case-law retrieval.
+
+\paragraph{Changes since Milestone 1.}
+(i) \emph{RQ3 and the dense retrievers were dropped.} The project ran on a
+laptop without a GPU; encoding about 2.6M passages with E5-Mistral-7B and
+ReasonIR-8B was not feasible, so the retriever is BM25 only and the
+confirmatory family shrinks from seven tests to two. (ii) \emph{Generator.}
+Running Qwen3-8B locally for about 24K generations was not feasible either;
+the snapshot preferred by rule (a), gpt-3.5-turbo-0613, returned
+``404 -- model deprecated'' when checked on December 11, 2026. Under the
+milestone's rule (c), GPT-4o was therefore the generator. (iii) QL-Dirichlet
+was dropped; BM25+RM3 is kept as the non-LLM reference. (iv) The 2- and
+4-unit sensitivity runs were dropped. (v) The manipulation-check thresholds
+were made numeric before any test-split generation (\S\ref{sec:approach}).
+
+\section{Related Work}
+\paragraph{LLM query reformulation.}
+HyDE~\cite{gao2023hyde} and query2doc~\cite{wang2023query2doc} expand a query
+with generated text, and issuing several generated queries and merging them
+with reciprocal rank fusion (RRF)~\cite{cormack2009rrf} is a strong baseline.
+Any gain from decomposition must therefore be separated from the gain of more
+queries plus fusion; our generic multi-query condition (R4) is that control.
+Classical pseudo-relevance feedback (RM3~\cite{abduljaleel2004rm3}) expands
+queries without an LLM and is our non-LLM reference.
+
+\paragraph{Reasoning-aware retrieval.}
+ReasonIR~\cite{shao2025reasonir}, RaDeR~\cite{das2025rader} and
+ReasonEmbed~\cite{chen2026reasonembed} train retrievers on reasoning-intensive
+data, and Rank1~\cite{weller2025rank1} reasons at reranking time; they are
+mostly evaluated on BRIGHT~\cite{su2025bright}, which has no legal domain.
+Query-side reasoning, as studied here, is the complementary route that works
+with any retriever.
+
+\paragraph{Legal retrieval and decomposition.}
+Zheng et al.~\cite{zheng2025} introduce Bar Exam QA and Housing Statute QA and
+show that free-form and structured legal query expansion help BM25 and E5.
+LegalMALR~\cite{li2026legalmalr}, Decompose-and-Refine~\cite{lee2026decompose}
+and GLIER~\cite{li2026glier} decompose legal queries or generate legal
+elements inside end-to-end systems, so the effect of decomposition is not
+isolated from the rest of each pipeline. We propose no new system; we measure
+the effect of legal structure with query count and fusion held fixed.
+
+\section{Problem Statement and Research Questions}
+Let $q$ be a legal question. For Housing Statute QA, $q$ has a jurisdiction
+$s(q)$ and is answered over the statutes of that jurisdiction,
+$C_q=\{d\in C: s(d)=s(q)\}$; for Bar Exam QA, $C_q=C$. Each $q$ has a gold set
+$G_q\subseteq C_q$ ($|G_q|\ge 1$ for Housing, $|G_q|=1$ for Bar Exam). A
+reformulation function $g$ maps $q$ to one expanded string or to sub-queries
+$\{u_1,u_2,u_3\}$ whose ranked lists are fused. \emph{Input:} $q$ and $s(q)$.
+\emph{Output:} a ranked list of 100 passages from $C_q$.
+\emph{Example (illustrative).} For ``In Massachusetts, may a tenant withhold
+rent when the landlord fails to repair a code violation?'', a legal unit is
+``condition: the dwelling violates the sanitary code; facts: the landlord was
+notified and did not repair'', and a generic rewrite is ``Massachusetts rules on
+rent withholding for unrepaired apartments''. With $M(c)$ the metric of
+condition $c$ (Table~\ref{tab:conditions}):
+\textbf{RQ1} tests $M(\mathrm{R3})-M(\mathrm{R4})$;
+\textbf{RQ2} tests $[M(\mathrm{R3})-M(\mathrm{R2})]-[M(\mathrm{R4})-M(\mathrm{R5})]$.
+
+\section{Proposed Approach}\label{sec:approach}
+\paragraph{Components.}
+(1) A \emph{generator} (GPT-4o~\cite{openai2024gpt4o}, temperature 0, one
+shared cap of 400 output tokens) produces once per question a free-form
+reasoning passage $p$, three legal units $L=\{\ell_1,\ell_2,\ell_3\}$ and three
+generic rewrites $W=\{w_1,w_2,w_3\}$ (prompts in Appendix~\ref{app:prompts});
+outputs are cached and reused by every condition. (2) A \emph{query builder}
+forms the six conditions of Table~\ref{tab:conditions}; every query keeps the
+original question. (3) A BM25 \emph{retriever}~\cite{robertson2009bm25} returns
+the top 100 per call from one index per state (Housing) or one index over the
+whole pool (Bar Exam). (4) A \emph{fuser} merges the three lists of R3/R4 with
+$\mathrm{RRF}(d)=\sum_{i}1/(k+\mathrm{rank}_i(d))$, $k=60$, keeping the top
+100. (5) An \emph{evaluator} computes the metrics and contrasts
+(\S\ref{sec:eval}).
+
+\begin{table}[t]
+\caption{Query conditions. R3 and R4 match in calls, budget and fusion (RQ1);
+R2 and R5 are the no-fusion controls (RQ2).}\label{tab:conditions}
+\small
+\begin{tabular}{@{}llcl@{}}
+\toprule
+Condition & Query & Calls & Combination\\
+\midrule
+R0 Raw & $q$ & 1 & single ranking\\
+R1 Free-form & $q\oplus p$ & 1 & single ranking\\
+R2 Legal concat & $q\oplus\ell_1\oplus\ell_2\oplus\ell_3$ & 1 & single ranking\\
+R3 Legal fusion & $q\oplus\ell_i$, $i=1..3$ & 3 & RRF\\
+R4 Generic fusion & $q\oplus w_i$, $i=1..3$ & 3 & RRF\\
+R5 Generic concat & $q\oplus w_1\oplus w_2\oplus w_3$ & 1 & single ranking\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Manipulation check (dev split, before any test generation).}
+RQ1 is interpretable only if legal units differ from generic rewrites. On the
+dev split we require (a) median Jaccard similarity of the R3 and R4 top-100
+sets $\le 0.80$ and (b) at least 15 of 20 randomly drawn question groups whose
+units, on manual review, name distinct conditions or exceptions rather than
+paraphrase the question. A row passes when none of its three units restates
+the question and at least two each name a different legal condition,
+exception or statutory requirement; ``uncertain'', rewording and generic
+angles do not count. Both thresholds were fixed before any test-split
+generation, and one prompt revision was allowed if the check failed.
+
+\paragraph{Design choices.}
+Keeping $q$ in every query makes all conditions supersets of R0, so
+differences come from the added text. One token cap and one generator for all
+kinds remove budget and model differences; because the generator is shared,
+the RQ1 estimand is conditional on it (a strong generator also writes more
+legally informed generic rewrites). Our own work is the condition design,
+prompts, manipulation check, query builder, fusion, evaluation and analysis
+code; models, data and toolkits are external and cited.
+
+\section{Experiments}
+\subsection{Datasets}
+Both benchmarks are public on Hugging Face
+(\url{https://huggingface.co/datasets/reglab/housing_qa},
+\url{https://huggingface.co/datasets/reglab/barexam_qa}; CC BY-SA 4.0)~\cite{zheng2025}.
+\textbf{Housing Statute QA} (primary): 6,853 yes/no questions with statute
+labels over $\sim$1.7M statutes; retrieval is restricted to the question's
+state, as in~\cite{zheng2025}. Questions are split 20/80 into dev/test by
+\texttt{question\_group} (seed 646), so variants of one question across
+states stay together: \res{DEV-n} dev and \res{HT-n} test questions with gold
+labels. \textbf{Bar Exam QA} (replication): the 1,195 public Historical MBE
+questions over $\sim$900K case-law passages, one gold passage each; never used
+for prompt development. We chose them because they were built so that
+retrieval requires legal reasoning, and published BM25 numbers allow a
+reproduction check.
+
+\subsection{Evaluation}\label{sec:eval}
+The primary metric is macro-averaged fractional Recall@10,
+$\frac{1}{|Q|}\sum_q |G_q\cap\pi_q[{:}10]|/|G_q|$, which distinguishes partial
+from complete recovery of multi-statute gold sets and equals hit@10 on Bar
+Exam; secondary metrics are any-gold and all-gold success at 10 (the bounds
+reported by~\cite{zheng2025}), nDCG@10 and Recall@100. The two confirmatory
+contrasts (RQ1, RQ2) are computed on the Housing test split with a paired
+permutation test that flips the sign of per-group differences (10,000
+permutations, groups = \texttt{question\_group}), Holm correction over the two,
+and group-bootstrap 95\% intervals. Bar Exam uses the same contrasts at
+question level as replication only. Fairness: all conditions share the index,
+generator, token cap and depth; R3 and R4 match in calls and fusion.
+
+\subsection{Experimental Setup and Code}
+BM25 uses BM25S~\cite{lu2024bm25s} ($k_1=0.9$, $b=0.4$, English stopwords,
+Porter stemming via PyStemmer). RM3 uses the top 10 BM25 documents, 10
+expansion terms and an original-query weight of 0.5. Generation uses
+\res{GEN-model} via the OpenAI API, temperature 0, 400 output tokens, JSON
+output for the unit and rewrite lists (\res{GEN-fallback} fallbacks to line
+parsing); total \res{GEN-in} input and \res{GEN-out} output tokens. Temperature 0
+does not guarantee identical API outputs, so all generations are released.
+No model is trained, so there are no learning rates or batch sizes; nothing
+was tuned on the test split. Retrieval ran on CPU on a laptop.
+We implemented data loading and the group split, the query builder, RRF, RM3,
+the evaluator and the statistics; external tools are BM25S, PyStemmer,
+Hugging Face \texttt{datasets}, NumPy and the OpenAI API. Code, prompts,
+generations, review sheets and README: \TBD{public GitHub URL}.
+
+\subsection{Baselines}
+\textbf{R0 BM25} on the raw question is the lexical reference used
+by~\cite{zheng2025}. \textbf{R1} (question + free-form reasoning) is the
+standard reasoning-as-query baseline. \textbf{R4/R5} (generic multi-query,
+fused or concatenated) are the strong LLM baselines that a legal-structure
+gain must beat. \textbf{BM25+RM3} is the non-LLM expansion reference. The
+published E5-large-v2 numbers~\cite{zheng2025} are quoted for context only.
+
+\subsection{Results}\label{sec:results}
+\begin{table}[t]
+\caption{Reproduction of R0 (\%, all questions). ``Reported'' is
+from~\cite{zheng2025}; E5-large-v2 was not run by us.}\label{tab:repro}
+\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+& BM25 ours & BM25 reported & E5-large-v2 rep.\\
+\midrule
+Housing all-gold@10 & \res{HA-R0-all10} & 18.3 & 24.4\\
+Housing any-gold@10 & \res{HA-R0-any10} & 40.8 & 50.6\\
+Bar Exam Recall@10 & \res{BEA-R0-frac10} & 0.75 & 0.92\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Condition means (\%), our runs. Housing: test split
+(\res{HT-n} questions); Bar Exam: all questions with generations.}\label{tab:main}
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+& \multicolumn{3}{c}{Housing (test)} & \multicolumn{2}{c}{Bar Exam}\\
+\cmidrule(lr){2-4}\cmidrule(l){5-6}
+Cond. & R@10 & nDCG@10 & R@100 & R@10 & R@100\\
+\midrule
+R0 & \res{HT-R0-frac10} & \res{HT-R0-ndcg10} & \res{HT-R0-r100} & \res{BE-R0-frac10} & \res{BE-R0-r100}\\
+R1 & \res{HT-R1-frac10} & \res{HT-R1-ndcg10} & \res{HT-R1-r100} & \res{BE-R1-frac10} & \res{BE-R1-r100}\\
+R2 & \res{HT-R2-frac10} & \res{HT-R2-ndcg10} & \res{HT-R2-r100} & \res{BE-R2-frac10} & \res{BE-R2-r100}\\
+R3 & \res{HT-R3-frac10} & \res{HT-R3-ndcg10} & \res{HT-R3-r100} & \res{BE-R3-frac10} & \res{BE-R3-r100}\\
+R4 & \res{HT-R4-frac10} & \res{HT-R4-ndcg10} & \res{HT-R4-r100} & \res{BE-R4-frac10} & \res{BE-R4-r100}\\
+R5 & \res{HT-R5-frac10} & \res{HT-R5-ndcg10} & \res{HT-R5-r100} & \res{BE-R5-frac10} & \res{BE-R5-r100}\\
+RM3 & \res{HT-RM3-frac10} & \res{HT-RM3-ndcg10} & \res{HT-RM3-r100} & \res{BE-RM3-frac10} & \res{BE-RM3-r100}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Contrasts on fractional Recall@10 (points). Housing test: confirmatory,
+\res{C-HT-groups} groups; Bar Exam: replication. DiD $=$ (R3$-$R2)$-$(R4$-$R5).}\label{tab:contrasts}
+\small\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+& Contrast & Diff & 95\% CI & $p$ (Holm)\\
+\midrule
+Housing & RQ1: R3$-$R4 & \res{C-HT-RQ1-diff} & \res{C-HT-RQ1-ci} & \res{C-HT-RQ1-ph}\\
+& RQ2: DiD & \res{C-HT-RQ2-diff} & \res{C-HT-RQ2-ci} & \res{C-HT-RQ2-ph}\\
+& R2$-$R5 (single query) & \res{C-HT-R2R5-diff} & \res{C-HT-R2R5-ci} & \res{C-HT-R2R5-p}$^\dagger$\\
+& R4$-$R0 (more queries) & \res{C-HT-R4R0-diff} & \res{C-HT-R4R0-ci} & \res{C-HT-R4R0-p}$^\dagger$\\
+Bar Exam & RQ1: R3$-$R4 & \res{C-BE-RQ1-diff} & \res{C-BE-RQ1-ci} & \res{C-BE-RQ1-p}$^\dagger$\\
+& RQ2 & \res{C-BE-RQ2-diff} & \res{C-BE-RQ2-ci} & \res{C-BE-RQ2-p}$^\dagger$\\
+\bottomrule
+\multicolumn{5}{@{}l}{\footnotesize $^\dagger$ uncorrected; exploratory or replication.}
+\end{tabular}
+\end{table}
+
+\textbf{Reproduction.} Our BM25 R0 matches the published bounds
+(Table~\ref{tab:repro}) within the tolerance fixed in Milestone~1 (about one
+point on Housing, a few hits on Bar Exam), which validates state filtering,
+gold mapping and the scorer. \textbf{Manipulation check.} With prompt v1 the automatic
+criterion passed (median top-100 Jaccard of R3 and R4 0.54; median token
+Jaccard of units vs.\ rewrites 0.24), but only 12 of 20 groups passed manual
+review: on questions asking which court hears a case or what an order is
+called, units listed generic angles (``terminology'', ``jurisdiction'') or
+``uncertain''. We used the one allowed revision (v2, Appendix~\ref{app:prompts}),
+which changes only the legal-unit prompt. With v2 the median top-100 Jaccard
+was \res{MD-runJ} (\res{MD-auto}), median token Jaccard \res{MD-tokJ}, and
+\res{REV-pass} of the same 20 groups passed (criterion $\ge 15$). A blind
+second rater (an LLM, Claude, whose labels were committed by hash before it
+saw the author's) passed \res{REV2-pass}; raw agreement was \res{REV2-agree}\%
+and Cohen's $\kappa=\res{REV2-kappa}$, because both raters marked most rows
+pass and disagreed on borderline court and terminology rows. The pass decision
+holds under either rater; row-level judgments are not reliable.
+\textbf{Main results} are in Tables~\ref{tab:main} and~\ref{tab:contrasts}.
+On Housing every LLM condition beats R0, and the ranking at R@10 is
+R2 $>$ R3 $>$ R1 $>$ R5 $\approx$ R4 $>$ R0 $>$ RM3; at R@100 the fused legal
+condition R3 is best (\res{HT-R3-r100}). On Bar Exam all values are low, and
+free-form reasoning R1 is best at both depths, ahead of the legal conditions.
+RM3 does not improve on R0 at R@10 on either benchmark.
+
+\subsection{Analysis}\label{sec:analysis}
+\paragraph{RQ1 (Structure).} The answering comparison is R3 vs.\ R4 on the
+Housing test split (Table~\ref{tab:contrasts}, first row): both issue three
+calls from one generator under one budget and are fused identically, so the
+difference isolates legal structure. R3 beats R4 by \res{C-HT-RQ1-diff}
+points (95\% CI \res{C-HT-RQ1-ci}, Holm $p$ \res{C-HT-RQ1-ph}), about twice
+the \res{C-HT-R4R0-diff} points that generic multi-query fusion adds over the
+raw question, so the answer to RQ1 is yes for this setting. Two checks bound
+what ``structure'' means here. Length alone does not explain it: R1 adds
+\res{XA-HT-tok-R1} tokens per question against \res{XA-HT-tok-R2} for R2, yet
+R2 beats R1 by \res{C-HT-R2R1-diff} points. Vocabulary may: the legal units
+carry \res{XA-HT-cite-R2} statute-citation markers per concatenated query
+(section numbers, ``\S''), against \res{XA-HT-cite-R1} for R1 and none for the
+generic rewrites, although the prompt asked the model not to invent statute
+numbers. We cannot separate element structure from this statutory vocabulary,
+so the RQ1 effect is that of legal-element prompting as a whole. On Bar Exam
+the difference is \res{C-BE-RQ1-diff} points (CI \res{C-BE-RQ1-ci}, $p$
+\res{C-BE-RQ1-p}; 8 wins vs.\ 2 losses), so the effect does not replicate on
+case law.
+
+\paragraph{RQ2 (Retrieval mode).} The answering comparison is the
+difference-in-differences in row two: fusion's benefit for legal units
+(R3$-$R2) minus its benefit for generic rewrites (R4$-$R5). It is
+\res{C-HT-RQ2-diff} points (CI \res{C-HT-RQ2-ci}, Holm $p$ \res{C-HT-RQ2-ph}):
+fusion \emph{hurts} legal units (R3$-$R2 $=$ \res{C-HT-R3R2-diff}) more than
+generic rewrites (\res{C-HT-R4R5-diff}, CI includes zero), and Bar Exam
+replicates the sign (\res{C-BE-RQ2-diff}, $p$ \res{C-BE-RQ2-p}). The answer to
+RQ2 is therefore the opposite of our hypothesis. The depth pattern suggests
+why: on Housing, R3 has the best R@100 but loses at R@10. The three legal units
+overlap less with each other than the three rewrites (median pairwise token
+Jaccard \res{XA-HT-wj-legal} vs.\ \res{XA-HT-wj-generic}), so separate
+retrieval reaches more distinct statutes, but RRF gives each unit's top hits
+equal weight, which likely pushes statutes that match all units below the
+top ten. On
+Bar Exam the two sets are equally diverse (\res{XA-BE-wj-legal} vs.\
+\res{XA-BE-wj-generic}) and R3 has no R@100 advantage.
+
+\paragraph{Supporting comparisons.} R2$-$R5 tests structure without fusion,
+and R4$-$R0 measures what more queries plus fusion buy without legal
+structure. Without fusion, legal units beat generic rewrites by
+\res{C-HT-R2R5-diff} points (CI \res{C-HT-R2R5-ci}), but this comparison is
+confounded with length (\res{XA-HT-tok-R2} vs.\ \res{XA-HT-tok-R5} added
+tokens), which is why RQ1 matches R3 and R4 in calls instead. More queries plus
+fusion help modestly (\res{C-HT-R4R0-diff}). Free-form reasoning R1 is a strong
+baseline (\res{C-HT-R1R0-diff} over R0 on Housing) and the best condition on
+Bar Exam (R2$-$R1 $=$ \res{C-BE-R2R1-diff}); RM3 never beats R0 at R@10.
+
+\paragraph{Error analysis.} Of the test questions, R3 beat R4 on
+\res{AUD-n_gain}, lost on \res{AUD-n_loss} and tied on \res{AUD-n_tie}. We
+labeled a random 25 gains and 25 losses by the reason the losing
+condition missed the gold statute: \res{AUD-summary}. The dominant type is
+a missed or wrong element: in \res{AUD-g-missedorwrongelement} of the 25 gains
+the generic rewrites missed the condition the gold statute turns on, and
+in \res{AUD-l-missedorwrongelement} of the 25 losses the legal units missed
+or misnamed it. In \res{AUD-l-fusionpushedgolddown} losses one unit
+ranked the gold statute highly but fusion pushed it out of the top ten,
+the mechanism behind RQ2. \res{AUD-cat-labelissue} cases were label issues
+(the gold set looked incomplete or wrong).
+
+\paragraph{Limitations.} Results hold for BM25 only; whether structure helps a
+reasoning-trained dense retriever (the dropped RQ3) is untested. The estimand
+is conditional on GPT-4o: a stronger generator also improves generic rewrites.
+Bar Exam recall is near the floor (about nine hits for R0), so it is
+underpowered and serves as replication only. Element structure and
+statute-citation vocabulary are not separated, and some cited section numbers
+are likely hallucinated. The manual review has low inter-rater agreement.
+The analyses of length, diversity and depth were added after the dev pilot
+and are exploratory. Gold labels miss statutes absent from the corpus, which
+bounds all recall values from above.
+
+\section{Conclusion}
+Holding the generator, budget, number of calls and fusion fixed, legal-element
+reformulation beat generic multi-query reformulation for BM25 statute
+retrieval on Housing Statute QA by \res{C-HT-RQ1-diff} points of Recall@10,
+roughly twice what extra queries buy on their own. The gain is not a length
+effect, but it cannot be separated from the statutory vocabulary the units
+bring, and it did not replicate on Bar Exam case law, where free-form
+reasoning was best. Contrary to our second hypothesis, legal units work best
+concatenated into one query: fusing them retrieves more relevant statutes in
+the top 100 but fewer in the top ten. These conclusions hold for BM25 and
+GPT-4o only; testing them with a reasoning-trained dense retriever, and
+ablating the citations inside the units, are the natural next steps.
+
+\begin{thebibliography}{21}
+\bibitem{zheng2025} L. Zheng, N. Guha, et al. 2025. A Reasoning-Focused Legal Retrieval Benchmark. In \emph{Proc. ACM CS\&Law}.
+\bibitem{li2026legalmalr} Y. Li et al. 2026. LegalMALR: Multi-Agent Query Understanding and LLM-Based Reranking for Chinese Statute Retrieval. arXiv:2601.17692.
+\bibitem{lee2026decompose} J. Lee, H. Kim, and G. Lee. 2026. Decompose-and-Refine: Structured Legal Question Answering with Parametric Retrieval. arXiv:2605.24454.
+\bibitem{li2026glier} M. Li, T. Lv, C. Zhang, and G. Zhou. 2026. GLIER: Generative Legal Inference and Evidence Ranking for Legal Case Retrieval. arXiv:2604.23779.
+\bibitem{shao2025reasonir} R. Shao et al. 2025. ReasonIR: Training Retrievers for Reasoning Tasks. arXiv:2504.20595.
+\bibitem{das2025rader} D. Das, S. O Nuallain, and R. Rahimi. 2025. RaDeR: Reasoning-aware Dense Retrieval Models. arXiv:2505.18405.
+\bibitem{chen2026reasonembed} J. Chen, J. Lan, C. Li, D. Lian, and Z. Liu. 2026. ReasonEmbed: Enhanced Text Embeddings for Reasoning-Intensive Document Retrieval. In \emph{Proc. ACL}.
+\bibitem{weller2025rank1} O. Weller et al. 2025. Rank1: Test-Time Compute for Reranking in Information Retrieval. In \emph{Proc. COLM}.
+\bibitem{su2025bright} H. Su et al. 2025. BRIGHT: A Realistic and Challenging Benchmark for Reasoning-Intensive Retrieval. In \emph{Proc. ICLR}.
+\bibitem{gao2023hyde} L. Gao, X. Ma, J. Lin, and J. Callan. 2023. Precise Zero-Shot Dense Retrieval without Relevance Labels. In \emph{Proc. ACL}.
+\bibitem{wang2023query2doc} L. Wang, N. Yang, and F. Wei. 2023. Query2doc: Query Expansion with Large Language Models. In \emph{Proc. EMNLP}.
+\bibitem{cormack2009rrf} G. V. Cormack, C. L. A. Clarke, and S. B\"uttcher. 2009. Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods. In \emph{Proc. SIGIR}.
+\bibitem{robertson2009bm25} S. Robertson and H. Zaragoza. 2009. The Probabilistic Relevance Framework: BM25 and Beyond. \emph{Foundations and Trends in IR} 3, 4.
+\bibitem{abduljaleel2004rm3} N. Abdul-Jaleel et al. 2004. UMass at TREC 2004: Novelty and HARD. In \emph{Proc. TREC}.
+\bibitem{openai2024gpt4o} OpenAI. 2024. GPT-4o System Card. arXiv:2410.21276.
+\bibitem{lu2024bm25s} X. H. L\`u. 2024. BM25S: Orders of Magnitude Faster Lexical Search via Eager Sparse Scoring. arXiv:2407.03618.
+\end{thebibliography}
+
+\section*{Member Contributions}
+Individual project: Cuvee Zhou designed the study, wrote all code, ran all
+experiments, performed the manual reviews and wrote this report.
+
+\appendix
+\section{Prompts (v2; v1 differs only in the legal-unit prompt)}\label{app:prompts}
+\small
+Each prompt starts with ``Question: \{q\}'' and, for Housing, ``Jurisdiction:
+\{state\}''. \textbf{Free-form ($p$):} ``Briefly reason about which legal
+rules and facts a relevant statute or authority would contain. Do not answer
+the question.'' \textbf{Legal units ($L$), v2:} ``List exactly 3 search units.
+Each unit names one legal condition, exception or statutory/procedural
+requirement that could govern the question, followed by the facts from the
+question that bear on it. Each unit must add a requirement that the question
+itself does not state; do not restate the question. If the question asks
+which court hears a case or what a legal term means, name the specific
+statutory provisions or procedural requirements that would answer it (for
+example, the court's statutory jurisdiction over evictions, or the name the
+eviction statute gives the order), not general angles such as `terminology'
+or `jurisdiction'. Do not invent facts or statute numbers; write `uncertain'
+if unsure.'' (v1 had only the first and last sentences, without
+``statutory/procedural requirement''.) \textbf{Generic
+rewrites ($W$):} ``Write exactly 3 alternative search queries for finding the
+relevant law. Use legal vocabulary where helpful, but do not organize them by
+conditions or exceptions. Do not invent facts or statute numbers.'' The last
+two also ask for JSON output \texttt{\{"items": [...]\}}.
+
+\end{document}

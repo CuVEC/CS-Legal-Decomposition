@@ -1,0 +1,22 @@
+Claude independent labels, manipulation_review_housing_v2 (rule: no unit restates the question AND >=2 units each name a different legal condition/exception/statutory requirement; uncertain/rewording/generic angles do not count)
+1 AZ cure substantial damage: Y (borderline) - u1 notice+10-day remedy (33-1368A), u2 remediability condition; u3 overlaps u2
+2 WA nuisance: Y - 59.18.130 duty, 59.18.180 written notice, 59.12.030 unlawful detainer
+3 OK endangering property: Y - u2 15/10-day notice, u3 lease pet clause; u1 near-restatement
+4 WI writ of possession: Y - u1 ch.799 writ of restitution term, u2 judgment precondition, u3 notice
+5 ME county court: Y (borderline) - u1 14 MRS 6001 District Court, u2 Rule 80D FED procedure; u3 uncertain
+6 NY substantial damage: Y - RPAPL 711 ground, notice, cure period
+7 WI repair defense: Y - 704.07(4), 704.17(2)(b), ATCP 134.04(2)
+8 RI which court: N - only u1 (34-18-9) concrete; u2 court rules and u3 admin orders are generic angles
+9 NV sealing: Y - 40.2545, 40.2546 motion, 40.2547 criteria
+10 CA sale notice: Y - 2924b foreclosure notice, 1946.1 60-day, AB1482 (none addresses government notice; relevance not part of rule)
+11 WA secondary service: Y - 59.12.040, 4.28.100 due diligence, CR 4(d)(4) court order
+12 NJ just cause: Y - Anti-Eviction Act, notice, owner-occupied exception
+13 WI retaliation: Y - 704.45 protected activity/timing, 704.17 notice, ATCP 134.09(5)
+14 TN high court: N - u1 concrete; u2 and u3 are the same hedged transfer/appeal angle
+15 OR writ of restitution: Y - 105.151, 105.154 service, 105.161 enforcement
+16 MT common pleas: Y (borderline) - u2 Justice Court jurisdiction, u3 District Court appellate; u1 generic
+17 UT eviction order: N - only u2 (Rule 73 writ of restitution); u1 generic 'may specify terminology', u3 uncertain
+18 IL records inaccessible: Y (borderline) - u1 Rule 15 confidentiality, u2 9-121 sealing conditions; u3 hedged local order
+19 SD military status: Y - SDCL 43-32-18, SCRA, FHA (FHA claim likely wrong; accuracy not part of rule)
+20 NY writs on holidays: N - u1 'may contain provisions' and u2 holiday definition are angles, u3 generic discretion
+Total Y = 16 (borderline Y: 1, 5, 16, 18)

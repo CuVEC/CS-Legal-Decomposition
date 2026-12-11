@@ -1,0 +1,25 @@
+{
+  "dataset": "barexam",
+  "stage": "test",
+  "n_questions": 1195,
+  "n_full": 0,
+  "model": "gpt-4o",
+  "prompt_version": "v1",
+  "means": {
+    "R0": {},
+    "RM3": {}
+  },
+  "R0_all_questions": {
+    "frac10": 0.7531380753138075,
+    "any10": 0.7531380753138075,
+    "all10": 0.7531380753138075,
+    "ndcg10": 0.457245570702585,
+    "r100": 2.1757322175732217
+  },
+  "generation": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "json_fallbacks": 0,
+    "model_ids": []
+  }
+}

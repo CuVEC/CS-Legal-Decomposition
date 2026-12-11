@@ -1,0 +1,6 @@
+datasets
+bm25s
+PyStemmer
+numpy
+scipy
+openai>=1.0
