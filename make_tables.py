@@ -56,8 +56,9 @@ def main():
             k = CONTRAST_KEYS.get(name)
             if not k:
                 continue
-            res[f"C-{prefix}-{k}-diff"] = f"{c['diff']:+.{nd}f}"
-            res[f"C-{prefix}-{k}-ci"] = f"[{c['ci'][0]:+.{nd}f}, {c['ci'][1]:+.{nd}f}]"
+            sg = lambda x: f"{x:+.{nd}f}".replace("-", "$-$")  # typographic minus
+            res[f"C-{prefix}-{k}-diff"] = sg(c['diff'])
+            res[f"C-{prefix}-{k}-ci"] = f"[{sg(c['ci'][0])}, {sg(c['ci'][1])}]"
             res[f"C-{prefix}-{k}-p"] = fmt_p(c["p"])
             if c.get("p_holm") is not None:
                 res[f"C-{prefix}-{k}-ph"] = fmt_p(c["p_holm"])

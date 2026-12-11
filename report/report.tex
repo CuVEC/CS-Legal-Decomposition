@@ -225,8 +225,7 @@ BM25 uses BM25S~\cite{lu2024bm25s} ($k_1=0.9$, $b=0.4$, English stopwords,
 Porter stemming via PyStemmer). RM3 uses the top 10 BM25 documents, 10
 expansion terms and an original-query weight of 0.5. Generation uses
 \res{GEN-model} via the OpenAI API, temperature 0, 400 output tokens, JSON
-output for the unit and rewrite lists (\res{GEN-fallback} fallbacks to line
-parsing); total \res{GEN-in} input and \res{GEN-out} output tokens. Temperature 0
+output for the unit and rewrite lists (line-parsing fallbacks: \res{GEN-fallback}); total \res{GEN-in} input and \res{GEN-out} output tokens. Temperature 0
 does not guarantee identical API outputs, so all generations are released.
 No model is trained, so there are no learning rates or batch sizes; nothing
 was tuned on the test split. Retrieval ran on CPU on a laptop.
@@ -380,8 +379,8 @@ the generic rewrites missed the condition the gold statute turns on, and
 in \res{AUD-l-missedorwrongelement} of the 25 losses the legal units missed
 or misnamed it. In \res{AUD-l-fusionpushedgolddown} losses one unit
 ranked the gold statute highly but fusion pushed it out of the top ten,
-consistent with the RQ2 mechanism. \res{AUD-cat-labelissue} cases were label issues
-(the gold set looked incomplete or wrong).
+consistent with the RQ2 mechanism. Label issues (the gold set looked
+incomplete or wrong) account for \res{AUD-cat-labelissue}.
 
 \paragraph{Limitations.} Results hold for BM25 only; whether structure helps a
 reasoning-trained dense retriever (the dropped RQ3) is untested. The estimand
